@@ -257,3 +257,84 @@ for v in obtener_todos_los_validadores():
 ```bash
 pytest -v
 ```
+
+---
+
+# Práctica 9: "Uso de la herramienta JFLAP para emular una máquina de Turing mediante otra máquina de Turing e implementación de una máquina de Turing universal en el software interactivo"
+
+* **Etiqueta Git de Entrega:** `practica9`
+* **Carpeta de Documentación y Evidencias:** [`PRACTICA_9/`](PRACTICA_9/)
+
+---
+
+## Índice de la Práctica 9
+
+### Documentación Completa de la Práctica
+* **Reporte Técnico Integral (Ejercicios 1, 2 y 3):** [`PRACTICA_9/practica9_mtu_reporte.md`](PRACTICA_9/practica9_mtu_reporte.md)
+  * **Ejercicio 1:** Análisis comparativo de simuladores de AFD mediante MT (`DFAtoTuringMachine` y `Turing-Machine-TM-that-simulates-DFA`), criterio de universalidad y demostración formal del **Ejercicio 461 (Lista 8)** sobre la decidibilidad de $L = \{\langle M, x \rangle \mid M \text{ es un AFD y } M \text{ se detiene al procesar } x\}$.
+  * **Ejercicio 2:** Esquema formal de codificación unaria $\langle M, w \rangle$ con delimitadores (`0`, `D`, `F`), explicación del ciclo de lectura/emparejamiento/ejecución de la MTU en JFLAP y tabla con las **18 simulaciones** (3 máquinas distintas: lenguaje regular $0^*1^*$, palíndromos y sucesor binario $+1$, con 3 cadenas aceptadas y 3 rechazadas cada una).
+  * **Ejercicio 3:** Arquitectura modular del codificador, decodificador y simulador de la MTU en Python y Flet (`flet[web]==0.86.5`).
+
+### Módulos Desarrollados y Artefactos
+* **Archivos y Evidencias en [`PRACTICA_9/`](PRACTICA_9/):**
+  * Archivos `.jff` de la Máquina de Turing Universal y de las tres máquinas de prueba.
+  * Archivo `.txt` con las 18 codificaciones completas $\langle M, w \rangle$ y capturas de ejecución en JFLAP y en el simulador interactivo.
+* **Código Fuente del Motor y la Interfaz:**
+  * [`codificacion_mtu.py`](codificacion_mtu.py): Motor puro de transcripción unaria MTU (`transcribir_a_mtu`), importación de archivos `.jff` (`<type>turing</type>` y `<type>fa</type>`) e integración directa con expresiones regulares y lenguajes de prácticas anteriores.
+  * [`motor_mt.py`](motor_mt.py): Motor de simulación paso a paso para Máquinas de Turing de $1, 2, \dots, k$ cintas y algoritmo de reducción constructiva de $k$ cintas a $1$ cinta (`reducir_multicinta_a_1cinta`).
+  * [`motor_ap.py`](motor_ap.py): Motor de simulación de Autómatas de Pila (APD / APND) con soporte JFLAP (`<type>pda</type>`).
+  * [`vista_mtu.py`](vista_mtu.py): Interfaz gráfica en Flet del codificador unario, tabla de transiciones, lienzo vectorial (`cv.Canvas`), validador sintáctico y simulador paso a paso de la MTU.
+  * [`vista_mt.py`](vista_mt.py): Interfaz gráfica en Flet del simulador de MT multicinta y reductor a MTU.
+  * [`vista_ap.py`](vista_ap.py): Interfaz gráfica en Flet del simulador de Autómatas de Pila.
+  * [`test_codificacion_mtu.py`](test_codificacion_mtu.py): Suite de pruebas automatizadas con `pytest`.
+
+---
+
+## Instrucciones de Uso — Nuevas Funciones (Práctica 9)
+
+### 1. Codificar una Máquina de Turing (o Autómata / ER) a formato MTU en Python
+```python
+from codificacion_mtu import (
+    ejemplo_oficial_pdf,
+    cargar_jff_para_mtu,
+    desde_expresion_regular,
+    transcribir_a_mtu,
+)
+
+# 1. Codificar el ejemplo oficial de referencia con w = "ab"
+spec, w = ejemplo_oficial_pdf()
+resultado = transcribir_a_mtu(spec, cadena_w=w)
+print("Cadena MTU:", resultado.cadena_mtu)
+# Salida: 110111D1011010111011D1011101011101D10101101011F11
+
+# 2. Importar directamente un archivo .jff de JFLAP y transcribirlo
+spec_jff = cargar_jff_para_mtu("PRACTICA_9/maquina_turing.jff")
+res_jff = transcribir_a_mtu(spec_jff, cadena_w="0011")
+
+# 3. Compilar una Expresión Regular a AFD mínimo -> MT -> MTU
+spec_er = desde_expresion_regular("(a+b)*abb")
+res_er = transcribir_a_mtu(spec_er, cadena_w="aabb")
+```
+
+### 2. Reducir una MT Multicinta ($k \ge 2$) a 1 Cinta y Codificarla
+```python
+from motor_mt import ejemplo_mt_doble_cinta, reducir_multicinta_a_1cinta
+from codificacion_mtu import transcribir_a_mtu
+
+spec_2c, entradas = ejemplo_mt_doble_cinta()
+spec_1c = reducir_multicinta_a_1cinta(spec_2c)
+res_mtu = transcribir_a_mtu(spec_1c, cadena_w=entradas[0])
+print(res_mtu.cadena_mtu)
+```
+
+### 3. Ejecutar la Aplicación Interactiva (Flet)
+Para abrir el codificador y simulador de la Máquina de Turing Universal en el navegador:
+```bash
+pip install "flet[web]==0.86.5" pytest
+flet run --web main.py
+```
+
+### 4. Ejecutar las Pruebas Automatizadas de la Práctica 9
+```bash
+pytest -v test_codificacion_mtu.py
+```
