@@ -1,8 +1,8 @@
 """
-gg Módulo Principal de Integración — Suite de Teoría de la Computación (Prácticas 1, 2, 3 y 4).
+Módulo Principal de Integración — Suite de Teoría de la Computación (Prácticas 1, 2, 3, 4, MT y 9).
 Optimizado para entorno Docker con flet[web]==0.86.5.
-Incluye renderizado gráfico vectorial de autómatas (Canvas), tabla de transiciones (DataTable)
-y carga limpia de archivos .jff / .json / .xml sin mostrar código XML crudo.
+Incluye renderizado gráfico vectorial de autómatas (Canvas), tabla de transiciones (DataTable),
+carga limpia de archivos .jff / .json / .xml, simulador de MT multicinta y codificador unario para MTU.
 
 Proyecto: Prácticas de Teoría de la Computación (ESCOM-IPN)
 Autores: Antonio Navarro Domínguez (A7LAS-1) & Mario García Castillo (Kazuto834)
@@ -65,6 +65,12 @@ except ImportError:
 # Módulos Práctica 4
 from vista_practica4 import crear_vista_practica4
 
+# Módulo Independiente: Máquinas de Turing (1, 2 o k cintas)
+from vista_mt import crear_vista_mt
+
+# Módulos Práctica 9 (Codificador MTU)
+from vista_mtu import crear_vista_mtu
+
 
 # =====================================================================
 # UTILIDADES GLOBALES Y RENDERIZADO VISUAL DE AUTÓMATAS
@@ -117,7 +123,6 @@ def construir_grafo_automata_canvas(
             ang = -math.pi / 2.0 + (2.0 * math.pi * i) / n
             posiciones[q] = (cx + radio_layout * math.cos(ang), cy + radio_layout * math.sin(ang))
 
-    # Agrupar símbolos por par (origen, destino)
     aristas: dict[tuple[str, str], list[str]] = {}
     for t in auto.transiciones:
         etq = t.simbolo if t.simbolo else "λ"
@@ -164,7 +169,6 @@ def construir_grafo_automata_canvas(
             )
         )
 
-    # 1. Dibujar transiciones (aristas)
     for (orig, dest), simbs in aristas.items():
         if orig not in posiciones or dest not in posiciones:
             continue
@@ -275,7 +279,6 @@ def construir_grafo_automata_canvas(
                 )
             )
 
-    # 2. Flecha de estado inicial q0
     if auto.estado_inicial and auto.estado_inicial in posiciones:
         ix, iy = posiciones[auto.estado_inicial]
         vx, vy = ix - cx, iy - cy
@@ -293,7 +296,6 @@ def construir_grafo_automata_canvas(
         shapes.append(cv.Line(cola_x, cola_y, punta_x, punta_y, paint=pincel_inicio))
         dibujar_punta_flecha(punta_x, punta_y, math.atan2(punta_y - cola_y, punta_x - cola_x), pincel_inicio_fill)
 
-    # 3. Nodos (estados)
     for q in estados:
         px, py = posiciones[q]
         es_ini = (q == auto.estado_inicial)
@@ -637,7 +639,7 @@ def crear_vista_bienvenida() -> ft.Control:
                     text_align=ft.TextAlign.CENTER,
                 ),
                 ft.Text(
-                    "Suite Integrada de Prácticas (Prácticas 1, 2, 3 y 4)",
+                    "Suite Integrada de Prácticas (Prácticas 1, 2, 3, 4, MT y 9)",
                     size=18,
                     color=ft.Colors.BLUE_300,
                     weight=ft.FontWeight.W_500,
@@ -921,7 +923,6 @@ def crear_vista_practica3(page: ft.Page) -> ft.Control:
         "m2_nombre": None,
     }
 
-    # Banner limpio cuando M1 fue cargado desde archivo (evita mostrar XML crudo)
     txt_banner_m1 = ft.Text("", size=13, weight=ft.FontWeight.W_500, color=ft.Colors.BLUE_200, expand=True)
     banner_archivo_m1 = ft.Container(
         visible=False,
@@ -943,7 +944,6 @@ def crear_vista_practica3(page: ft.Page) -> ft.Control:
         ),
     )
 
-    # Banner limpio cuando M2 fue cargado desde archivo
     txt_banner_m2 = ft.Text("", size=13, weight=ft.FontWeight.W_500, color=ft.Colors.BLUE_200, expand=True)
     banner_archivo_m2 = ft.Container(
         visible=False,
@@ -1254,7 +1254,6 @@ def crear_vista_practica3(page: ft.Page) -> ft.Control:
         btn_cargar_m2.visible = es_equiv
         campo_er.visible = es_er
 
-        # Mostrar banner o editor manual según si hay archivo cargado
         if es_er:
             banner_archivo_m1.visible = False
             editor_automata_1.visible = False
@@ -1650,7 +1649,7 @@ def crear_vista_practica3(page: ft.Page) -> ft.Control:
 
 def main_integrada(page: ft.Page):
     """Arranca en la pantalla de bienvenida y cambia a cada práctica desde la barra inferior."""
-    page.title = "Teoría de la Computación — Suite Integrada (Prácticas 1, 2, 3 y 4)"
+    page.title = "Teoría de la Computación — Suite Integrada (Prácticas 1, 2, 3, 4, MT y 9)"
     page.padding = 20
     page.theme_mode = ft.ThemeMode.DARK
 
@@ -1674,6 +1673,19 @@ def main_integrada(page: ft.Page):
                     page,
                     construir_grafo_automata_canvas,
                     construir_tabla_transiciones_visual,
+                    notificar,
+                )
+            elif indice == 5:
+                vistas_cache[5] = crear_vista_mt(
+                    page,
+                    UPLOAD_DIR,
+                    notificar,
+                )
+            elif indice == 6:
+                vistas_cache[6] = crear_vista_mtu(
+                    page,
+                    UPLOAD_DIR,
+                    parsear_automata_desde_texto,
                     notificar,
                 )
 
@@ -1706,6 +1718,16 @@ def main_integrada(page: ft.Page):
                 icon=ft.Icons.FUNCTIONS_OUTLINED,
                 selected_icon=ft.Icons.FUNCTIONS,
                 label="Práctica 4: Expr. Regulares",
+            ),
+            ft.NavigationBarDestination(
+                icon=ft.Icons.DEVELOPER_BOARD_OUTLINED,
+                selected_icon=ft.Icons.DEVELOPER_BOARD,
+                label="Máquinas de Turing",
+            ),
+            ft.NavigationBarDestination(
+                icon=ft.Icons.MEMORY_OUTLINED,
+                selected_icon=ft.Icons.MEMORY,
+                label="Práctica 9: Codif. MTU",
             ),
         ],
         selected_index=0,
