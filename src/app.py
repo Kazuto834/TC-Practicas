@@ -1,8 +1,10 @@
 """
-Módulo Principal de Integración — Suite de Teoría de la Computación (Prácticas 1, 2, 3, 4, MT y 9).
+Módulo Principal de Integración — Suite de Teoría de la Computación
+(Prácticas 1, 2, 3, 4, Autómatas de Pila, Máquinas de Turing y Práctica 9 MTU).
 Optimizado para entorno Docker con flet[web]==0.86.5.
 Incluye renderizado gráfico vectorial de autómatas (Canvas), tabla de transiciones (DataTable),
-carga limpia de archivos .jff / .json / .xml, simulador de MT multicinta y codificador unario para MTU.
+carga limpia de archivos .jff / .json / .xml, simulador de AP, simulador de MT multicinta
+y codificador/simulador unario para MTU.
 
 Proyecto: Prácticas de Teoría de la Computación (ESCOM-IPN)
 Autores: Antonio Navarro Domínguez (A7LAS-1) & Mario García Castillo (Kazuto834)
@@ -65,10 +67,13 @@ except ImportError:
 # Módulos Práctica 4
 from vista_practica4 import crear_vista_practica4
 
+# Módulo Independiente: Autómatas de Pila (APD / APND)
+from vista_ap import crear_vista_ap
+
 # Módulo Independiente: Máquinas de Turing (1, 2 o k cintas)
 from vista_mt import crear_vista_mt
 
-# Módulos Práctica 9 (Codificador MTU)
+# Módulos Práctica 9 (Codificador y Simulador MTU)
 from vista_mtu import crear_vista_mtu
 
 
@@ -639,7 +644,7 @@ def crear_vista_bienvenida() -> ft.Control:
                     text_align=ft.TextAlign.CENTER,
                 ),
                 ft.Text(
-                    "Suite Integrada de Prácticas (Prácticas 1, 2, 3, 4, MT y 9)",
+                    "Suite Integrada de Prácticas (Prácticas 1, 2, 3, 4, AP, MT y 9)",
                     size=18,
                     color=ft.Colors.BLUE_300,
                     weight=ft.FontWeight.W_500,
@@ -911,7 +916,7 @@ s2, b -> s2
 def crear_vista_practica3(page: ft.Page) -> ft.Control:
     """
     Construye la interfaz de Práctica 3 con:
-    - Carga limpia de archivos .jff / .json / .xml (oculta código XML crudo y muestra banner de archivo)
+    - Carga limpia de archivos .jff / .json / .xml
     - Vista previa gráfica en vivo (Canvas + DataTable) tanto de M1 como de M2
     - Renderizado gráfico y tabular del autómata resultante
     """
@@ -1649,7 +1654,7 @@ def crear_vista_practica3(page: ft.Page) -> ft.Control:
 
 def main_integrada(page: ft.Page):
     """Arranca en la pantalla de bienvenida y cambia a cada práctica desde la barra inferior."""
-    page.title = "Teoría de la Computación — Suite Integrada (Prácticas 1, 2, 3, 4, MT y 9)"
+    page.title = "Teoría de la Computación — Suite Integrada (Prácticas 1, 2, 3, 4, AP, MT y 9)"
     page.padding = 20
     page.theme_mode = ft.ThemeMode.DARK
 
@@ -1676,13 +1681,19 @@ def main_integrada(page: ft.Page):
                     notificar,
                 )
             elif indice == 5:
-                vistas_cache[5] = crear_vista_mt(
+                vistas_cache[5] = crear_vista_ap(
                     page,
                     UPLOAD_DIR,
                     notificar,
                 )
             elif indice == 6:
-                vistas_cache[6] = crear_vista_mtu(
+                vistas_cache[6] = crear_vista_mt(
+                    page,
+                    UPLOAD_DIR,
+                    notificar,
+                )
+            elif indice == 7:
+                vistas_cache[7] = crear_vista_mtu(
                     page,
                     UPLOAD_DIR,
                     parsear_automata_desde_texto,
@@ -1718,6 +1729,11 @@ def main_integrada(page: ft.Page):
                 icon=ft.Icons.FUNCTIONS_OUTLINED,
                 selected_icon=ft.Icons.FUNCTIONS,
                 label="Práctica 4: Expr. Regulares",
+            ),
+            ft.NavigationBarDestination(
+                icon=ft.Icons.LAYERS_OUTLINED,
+                selected_icon=ft.Icons.LAYERS,
+                label="Autómatas de Pila",
             ),
             ft.NavigationBarDestination(
                 icon=ft.Icons.DEVELOPER_BOARD_OUTLINED,

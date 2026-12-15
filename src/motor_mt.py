@@ -13,10 +13,10 @@ from codificacion_mtu import ErrorCodificacionMTU, EspecificacionMT, TransicionM
 @dataclass
 class TransicionMulticinta:
     origen: str
-    lee: Tuple[str, ...]        # Tupla de longitud num_cintas
+    lee: Tuple[str, ...]
     destino: str
-    escribe: Tuple[str, ...]    # Tupla de longitud num_cintas
-    mueve: Tuple[str, ...]      # Tupla de longitud num_cintas ('L', 'R', 'S')
+    escribe: Tuple[str, ...]
+    mueve: Tuple[str, ...]
 
 
 @dataclass
@@ -54,12 +54,8 @@ def crear_transicion_1cinta(origen: str, lee: str, destino: str, escribe: str, m
     return TransicionMT(**kwargs)
 
 
-# ==============================================================================
-# INICIALIZACIÓN Y SIMULACIÓN PASO A PASO DE MT DE k CINTAS
-# ==============================================================================
 def iniciar_ejecucion_mt(spec: EspecificacionMTMulticinta, entradas: List[str]) -> EstadoEjecucionMulticinta:
     k = spec.num_cintas
-    blanco = spec.simbolo_blanco or "□"
     cintas: List[Dict[int, str]] = []
     cabezales: List[int] = [0] * k
 
@@ -164,13 +160,10 @@ def ejecutar_mt_completa(
     if not est.detenida and est.pasos >= max_pasos:
         est.detenida = True
         est.aceptada = False
-        est.mensaje = f"Detenida al alcanzar el límite de {max_pasos} pasos (posible ciclo infinito)."
+        est.mensaje = f"Detenida al alcanzar el límite de {max_pasos} pasos."
     return est
 
 
-# ==============================================================================
-# PARSER DE TEXTO DIRECTO PARA MT MULTICINTA
-# ==============================================================================
 def parsear_mt_texto(texto: str, nombre: str = "MT Personalizada") -> EspecificacionMTMulticinta:
     lineas = [ln.strip() for ln in (texto or "").splitlines() if ln.strip() and not ln.strip().startswith("#")]
     if not lineas:
@@ -263,9 +256,6 @@ def parsear_mt_texto(texto: str, nombre: str = "MT Personalizada") -> Especifica
     )
 
 
-# ==============================================================================
-# REDUCCIÓN FORMAL DE MT DE k CINTAS (k >= 2) A MT ESTÁNDAR DE 1 CINTA
-# ==============================================================================
 def reducir_multicinta_a_1cinta(spec: EspecificacionMTMulticinta) -> EspecificacionMT:
     k = spec.num_cintas
     blanco = spec.simbolo_blanco or "□"
@@ -300,7 +290,19 @@ def reducir_multicinta_a_1cinta(spec: EspecificacionMTMulticinta) -> Especificac
     if blanco not in simbolos_base:
         simbolos_base.insert(0, blanco)
 
-    simbolos_marcados = {s: f"{s}*" for s in simbolos_base}
+    pool_marcados = [
+        "■", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+        "α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "λ", "μ", "π", "σ", "φ", "ω",
+    ]
+    disponibles = [c for c in pool_marcados if c not in simbolos_base and c != "#"]
+    if len(disponibles) < len(simbolos_base):
+        raise ErrorCodificacionMTU("Alfabeto demasiado grande para reducción de símbolos de 1 carácter.")
+
+    simbolos_marcados: Dict[str, str] = {}
+    for idx_s, s in enumerate(simbolos_base):
+        simbolos_marcados[s] = "■" if (s == blanco and "■" in disponibles) else disponibles[idx_s]
+
     alfabeto_1 = [blanco, "#"] + [s for s in simbolos_base if s != blanco] + list(simbolos_marcados.values())
 
     estados_1: List[str] = ["q_init_0"]
@@ -360,6 +362,11 @@ def reducir_multicinta_a_1cinta(spec: EspecificacionMTMulticinta) -> Especificac
             add_tr(q_rebobinar, "#", q_scan, "#", "R")
         if q in spec.estados_finales:
             finales_1.append(q_scan)
+
+    if not finales_1:
+        q_fin_aux = "scan_qf_aux"
+        add_estado(q_fin_aux)
+        finales_1.append(q_fin_aux)
 
     trans_por_estado: Dict[str, List[TransicionMulticinta]] = {}
     for t in spec.transiciones:
@@ -444,7 +451,7 @@ def reducir_multicinta_a_1cinta(spec: EspecificacionMTMulticinta) -> Especificac
                             add_tr(q_exp_r, blanco, siguiente_fase, "#", "L")
                             for s_cur in alfabeto_1:
                                 if s_cur != blanco:
-                                    add_tr(q_exp_r, s_cur, f"{q_exp_r}_push_{s_cur}", "#", "R")
+                                    add_tr(f"{q_exp_r}_push_{s_cur}", s_cur, f"{q_exp_r}_push_{s_cur}", "#", "R")
                             for s_carry in alfabeto_1:
                                 if s_carry != blanco:
                                     for s_cur in alfabeto_1:
@@ -452,6 +459,7 @@ def reducir_multicinta_a_1cinta(spec: EspecificacionMTMulticinta) -> Especificac
                                             add_tr(f"{q_exp_r}_push_{s_carry}", s_cur, f"{q_exp_r}_push_{s_cur}", s_carry, "R")
                                     add_tr(f"{q_exp_r}_push_{s_carry}", blanco, siguiente_fase, s_carry, "L")
 
+    notas_mapa = ", ".join(f"{k_s}→{v_s}" for k_s, v_s in simbolos_marcados.items())
     return EspecificacionMT(
         nombre=f"{spec.nombre} (Reducida {k}→1 cinta)",
         tipo_origen=f"MT {k} Cintas → Reducción a 1 Cinta",
@@ -461,26 +469,66 @@ def reducir_multicinta_a_1cinta(spec: EspecificacionMTMulticinta) -> Especificac
         estado_inicial="q_init_0",
         estados_finales=finales_1,
         transiciones=trans_1,
-        notas=[f"Reducción constructiva desde {k} cintas con delimitador '#' y marcas '*'."],
+        notas=[f"Delimitador '#' | Marcas de cabezal (1 carácter): {notas_mapa}"],
     )
 
 
 # ==============================================================================
-# EJEMPLO INTEGRADO DE DOBLE CINTA (2 CINTAS): RECONOCEDOR DE { w#w | w ∈ {a,b}* }
+# EJEMPLOS PREDEFINIDOS: 1 CINTA, 2 CINTAS Y 3 CINTAS
 # ==============================================================================
+def ejemplo_mt_1_cinta() -> Tuple[EspecificacionMTMulticinta, List[str]]:
+    texto = """
+cintas: 1
+estados: q0, qf
+inicial: q0
+finales: qf
+transiciones:
+q0 | 0 -> q0 | 1 | R
+q0 | 1 -> q0 | 0 | R
+q0 | □ -> qf | □ | S
+"""
+    spec = parsear_mt_texto(texto, nombre="Ejemplo 1 Cinta: Complemento Binario (0↔1)")
+    return spec, ["0110"]
+
+
 def ejemplo_mt_doble_cinta() -> Tuple[EspecificacionMTMulticinta, List[str]]:
     texto = """
 cintas: 2
-estados: q0, q1, qf
+estados: q0, q_rew, q1, qf
 inicial: q0
 finales: qf
 transiciones:
 q0 | a, □ -> q0 | a, a | R, R
 q0 | b, □ -> q0 | b, b | R, R
-q0 | #, □ -> q1 | #, □ | R, L
-q1 | a, a -> q1 | a, a | R, L
-q1 | b, b -> q1 | b, b | R, L
+q0 | #, □ -> q_rew | #, □ | R, L
+q_rew | a, a -> q_rew | a, a | S, L
+q_rew | a, b -> q_rew | a, b | S, L
+q_rew | b, a -> q_rew | b, a | S, L
+q_rew | b, b -> q_rew | b, b | S, L
+q_rew | □, a -> q_rew | □, a | S, L
+q_rew | □, b -> q_rew | □, b | S, L
+q_rew | a, □ -> q1 | a, □ | S, R
+q_rew | b, □ -> q1 | b, □ | S, R
+q_rew | □, □ -> qf | □, □ | S, S
+q1 | a, a -> q1 | a, a | R, R
+q1 | b, b -> q1 | b, b | R, R
 q1 | □, □ -> qf | □, □ | S, S
 """
-    spec = parsear_mt_texto(texto, nombre="Ejemplo Doble Cinta: L = { w#w }")
+    spec = parsear_mt_texto(texto, nombre="Ejemplo 2 Cintas: Reconocedor L = { w#w }")
     return spec, ["ab#ab", ""]
+
+
+def ejemplo_mt_3_cintas() -> Tuple[EspecificacionMTMulticinta, List[str]]:
+    texto = """
+cintas: 3
+estados: q0, q1, qf
+inicial: q0
+finales: qf
+transiciones:
+q0 | 1, 1, □ -> q0 | 1, 1, 1 | R, S, R
+q0 | □, 1, □ -> q1 | □, 1, □ | S, S, S
+q1 | □, 1, □ -> q1 | □, 1, 1 | S, R, R
+q1 | □, □, □ -> qf | □, □, □ | S, S, S
+"""
+    spec = parsear_mt_texto(texto, nombre="Ejemplo 3 Cintas: Suma Unaria (Cinta 1 + Cinta 2 → Cinta 3)")
+    return spec, ["11", "111", ""]

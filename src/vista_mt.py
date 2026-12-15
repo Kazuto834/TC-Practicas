@@ -1,7 +1,5 @@
 """
 Ventana / Pestaña independiente para Máquinas de Turing (1, 2 o k cintas).
-Incluye simulador multicinta paso a paso, diagrama con espacio reservado,
-importación/exportación JFLAP (.jff) multicinta y reducción a 1 cinta para MTU.
 Compatible con flet[web]==0.86.5.
 """
 
@@ -18,6 +16,8 @@ from jflap_mt import exportar_mt_multicinta_jflap, importar_mt_multicinta_jflap
 from motor_mt import (
     EspecificacionMTMulticinta,
     EstadoEjecucionMulticinta,
+    ejemplo_mt_1_cinta,
+    ejemplo_mt_3_cintas,
     ejemplo_mt_doble_cinta,
     ejecutar_mt_completa,
     iniciar_ejecucion_mt,
@@ -117,7 +117,6 @@ def crear_vista_mt(
         "ejecucion": None,  # type: Optional[EstadoEjecucionMulticinta]
     }
 
-    # Banner superior
     txt_banner = ft.Text("", size=13, expand=True)
     icono_banner = ft.Icon(ft.Icons.INFO_OUTLINE, size=20)
     banner = ft.Container(
@@ -127,7 +126,7 @@ def crear_vista_mt(
         content=ft.Row([icono_banner, txt_banner], spacing=10),
     )
 
-    def mostrar_mensaje(msg: str, es_error: bool = False):
+    def mostrar_mensaje(msg: str, es_error: bool = False, actualizar_pagina: bool = True):
         banner.visible = True
         banner.bgcolor = (
             ft.Colors.with_opacity(0.14, ft.Colors.RED_400)
@@ -139,44 +138,29 @@ def crear_vista_mt(
         icono_banner.color = ft.Colors.RED_400 if es_error else ft.Colors.GREEN_400
         txt_banner.value = msg
         txt_banner.color = ft.Colors.RED_200 if es_error else ft.Colors.GREEN_200
-        page.update()
+        if actualizar_pagina:
+            page.update()
 
-    # Editor de definición multicinta
     txt_definicion_mt = ft.TextField(
         label="Definición de Máquina de Turing (1, 2 o k cintas)",
         multiline=True,
-        min_lines=7,
-        max_lines=10,
+        min_lines=8,
+        max_lines=12,
         text_style=ft.TextStyle(font_family="monospace", size=12),
-        value=(
-            "cintas: 2\n"
-            "estados: q0, q1, qf\n"
-            "inicial: q0\n"
-            "finales: qf\n"
-            "transiciones:\n"
-            "q0 | a, □ -> q0 | a, a | R, R\n"
-            "q0 | b, □ -> q0 | b, b | R, R\n"
-            "q0 | #, □ -> q1 | #, □ | R, L\n"
-            "q1 | a, a -> q1 | a, a | R, L\n"
-            "q1 | b, b -> q1 | b, b | R, L\n"
-            "q1 | □, □ -> qf | □, □ | S, S"
-        ),
     )
 
-    # Espacio reservado fijo a la derecha para diagrama (no mueve nada al aparecer)
     contenedor_diagrama = ft.Container(
         width=430,
-        height=300,
+        height=305,
         border_radius=10,
         padding=10,
         bgcolor=ft.Colors.TRANSPARENT,
     )
 
-    # Entradas dinámicas para cada cinta (Cinta 1, Cinta 2, ..., Cinta k)
+    lbl_modo_activo = ft.Text("", size=13, weight=ft.FontWeight.W_600, color=ft.Colors.AMBER_300)
     columna_entradas_cintas = ft.Column(spacing=8)
     campos_entrada_cinta: List[ft.TextField] = []
 
-    # Visualización visual de las k cintas en tiempo real
     columna_visual_cintas = ft.Column(spacing=8)
     lbl_estado_simulacion = ft.Text("", size=14, weight=ft.FontWeight.BOLD)
     txt_historial_mt = ft.TextField(
@@ -188,19 +172,39 @@ def crear_vista_mt(
         text_style=ft.TextStyle(font_family="monospace", size=12),
     )
 
-    # Salida de reducción k -> 1 cinta + codificación MTU
     seccion_reduccion_mtu = ft.Container(
         visible=False,
-        padding=ft.Padding.only(top=8),
+        border=ft.Border.all(1, ft.Colors.CYAN_400),
+        border_radius=10,
+        padding=14,
+        bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.CYAN_400),
         content=ft.Column(spacing=8),
     )
 
-    def _actualizar_vista_cintas():
+    def _sincronizar_editor_desde_spec(spec: EspecificacionMTMulticinta):
+        lineas_txt = [
+            f"cintas: {spec.num_cintas}",
+            f"estados: {', '.join(spec.estados)}",
+            f"inicial: {spec.estado_inicial}",
+            f"finales: {', '.join(spec.estados_finales)}",
+            "transiciones:",
+        ]
+        for t in spec.transiciones:
+            lineas_txt.append(
+                f"{t.origen} | {', '.join(t.lee)} -> {t.destino} | {', '.join(t.escribe)} | {', '.join(t.mueve)}"
+            )
+        txt_definicion_mt.value = "\n".join(lineas_txt)
+
+    def _actualizar_vista_cintas(actualizar_pagina: bool = True):
         spec = estado_mt["spec"]
         ej = estado_mt["ejecucion"]
         if not spec or not ej:
             return
 
+        lbl_modo_activo.value = (
+            f"Máquina activa: {spec.nombre}  |  Cintas: {spec.num_cintas}  |  "
+            f"Estado actual: {ej.estado_actual}  |  Pasos ejecutados: {ej.pasos}"
+        )
         lbl_estado_simulacion.value = ej.mensaje
         lbl_estado_simulacion.color = (
             ft.Colors.GREEN_300
@@ -215,11 +219,11 @@ def crear_vista_mt(
             cinta = ej.cintas[idx]
             cab = ej.cabezales[idx]
             indices = list(cinta.keys()) + [cab]
-            lo, hi = min(indices) - 1, max(indices) + 1
+            lo, hi = min(indices) - 2, max(indices) + 2
 
             celdas: List[ft.Control] = [
                 ft.Container(
-                    width=78,
+                    width=82,
                     padding=6,
                     content=ft.Text(f"Cinta {idx + 1}:", weight=ft.FontWeight.BOLD, size=12),
                 )
@@ -265,45 +269,54 @@ def crear_vista_mt(
                 _dibujar_mt_multicinta(spec, estado_activo=ej.estado_actual),
             ],
         )
-        page.update()
+        if actualizar_pagina:
+            page.update()
 
     def _preparar_campos_cintas(spec: EspecificacionMTMulticinta, valores_iniciales: Optional[List[str]] = None):
+        previos = [tf.value or "" for tf in campos_entrada_cinta]
         campos_entrada_cinta.clear()
         controles_fila: List[ft.Control] = []
+
         for i in range(spec.num_cintas):
-            val_i = valores_iniciales[i] if (valores_iniciales and i < len(valores_iniciales)) else ""
+            if valores_iniciales is not None:
+                val_i = valores_iniciales[i] if i < len(valores_iniciales) else ""
+            else:
+                val_i = previos[i] if i < len(previos) else ""
+
             tf = ft.TextField(
                 label=f"Entrada Cinta {i + 1}" + (" (principal)" if i == 0 else " (auxiliar)"),
                 value=val_i,
                 hint_text="vacío = □",
                 width=220,
                 text_style=ft.TextStyle(font_family="monospace", size=13),
+                on_change=lambda _: reiniciar_cintas_click(None),
             )
             campos_entrada_cinta.append(tf)
             controles_fila.append(tf)
 
         columna_entradas_cintas.controls = [
-            ft.Row(scroll=ft.ScrollMode.AUTO, spacing=10, controls=controles_fila)
+            ft.Row(wrap=True, spacing=10, controls=controles_fila)
         ]
 
     def cargar_especificacion_en_simulador(
         spec: EspecificacionMTMulticinta,
         entradas_defecto: Optional[List[str]] = None,
         silencioso: bool = False,
+        actualizar_pagina: bool = True,
     ):
         estado_mt["spec"] = spec
         _preparar_campos_cintas(spec, entradas_defecto)
         entradas_actuales = [tf.value or "" for tf in campos_entrada_cinta]
         estado_mt["ejecucion"] = iniciar_ejecucion_mt(spec, entradas_actuales)
         seccion_reduccion_mtu.visible = False
-        _actualizar_vista_cintas()
+        _actualizar_vista_cintas(actualizar_pagina=actualizar_pagina)
         if not silencioso:
             mostrar_mensaje(
-                f"MT '{spec.nombre}' lista ({spec.num_cintas} cinta{'s' if spec.num_cintas > 1 else ''}, {len(spec.estados)} estados).",
+                f"MT cargada: '{spec.nombre}' ({spec.num_cintas} cinta{'s' if spec.num_cintas > 1 else ''}, {len(spec.estados)} estados).",
                 es_error=False,
+                actualizar_pagina=actualizar_pagina,
             )
 
-    # FilePickers para .jff multicinta
     def on_upload_jff_mt(e: ft.FilePickerUploadEvent):
         if e.progress == 1.0:
             ruta = os.path.join(upload_dir, e.file_name)
@@ -312,19 +325,7 @@ def crear_vista_mt(
                     with open(ruta, "r", encoding="utf-8", errors="replace") as f:
                         contenido = f.read()
                     spec = importar_mt_multicinta_jflap(contenido, nombre_archivo=e.file_name)
-                    # Sincronizar editor textual
-                    lineas_txt = [
-                        f"cintas: {spec.num_cintas}",
-                        f"estados: {', '.join(spec.estados)}",
-                        f"inicial: {spec.estado_inicial}",
-                        f"finales: {', '.join(spec.estados_finales)}",
-                        "transiciones:",
-                    ]
-                    for t in spec.transiciones:
-                        lineas_txt.append(
-                            f"{t.origen} | {', '.join(t.lee)} -> {t.destino} | {', '.join(t.escribe)} | {', '.join(t.mueve)}"
-                        )
-                    txt_definicion_mt.value = "\n".join(lineas_txt)
+                    _sincronizar_editor_desde_spec(spec)
                     cargar_especificacion_en_simulador(spec)
             except Exception as ex:
                 mostrar_mensaje(f"Error al importar .jff: {ex}", es_error=True)
@@ -348,6 +349,7 @@ def crear_vista_mt(
                 with open(arch.path, "r", encoding="utf-8", errors="replace") as f:
                     contenido = f.read()
                 spec = importar_mt_multicinta_jflap(contenido, nombre_archivo=arch.name)
+                _sincronizar_editor_desde_spec(spec)
                 cargar_especificacion_en_simulador(spec)
                 return
 
@@ -376,25 +378,24 @@ def crear_vista_mt(
 
     def compilar_editor_click(e):
         try:
-            spec = parsear_mt_texto(txt_definicion_mt.value or "")
-            cargar_especificacion_en_simulador(spec)
+            spec = parsear_mt_texto(txt_definicion_mt.value or "", nombre="MT Definida en Editor")
+            cargar_especificacion_en_simulador(spec, entradas_defecto=None)
         except ErrorCodificacionMTU as exc:
             mostrar_mensaje(str(exc), es_error=True)
 
-    def cargar_ejemplo_2cintas_click(e):
+    def cargar_ejemplo_1_click(e):
+        spec_ej, entradas_ej = ejemplo_mt_1_cinta()
+        _sincronizar_editor_desde_spec(spec_ej)
+        cargar_especificacion_en_simulador(spec_ej, entradas_defecto=entradas_ej)
+
+    def cargar_ejemplo_2_click(e):
         spec_ej, entradas_ej = ejemplo_mt_doble_cinta()
-        lineas_txt = [
-            f"cintas: {spec_ej.num_cintas}",
-            f"estados: {', '.join(spec_ej.estados)}",
-            f"inicial: {spec_ej.estado_inicial}",
-            f"finales: {', '.join(spec_ej.estados_finales)}",
-            "transiciones:",
-        ]
-        for t in spec_ej.transiciones:
-            lineas_txt.append(
-                f"{t.origen} | {', '.join(t.lee)} -> {t.destino} | {', '.join(t.escribe)} | {', '.join(t.mueve)}"
-            )
-        txt_definicion_mt.value = "\n".join(lineas_txt)
+        _sincronizar_editor_desde_spec(spec_ej)
+        cargar_especificacion_en_simulador(spec_ej, entradas_defecto=entradas_ej)
+
+    def cargar_ejemplo_3_click(e):
+        spec_ej, entradas_ej = ejemplo_mt_3_cintas()
+        _sincronizar_editor_desde_spec(spec_ej)
         cargar_especificacion_en_simulador(spec_ej, entradas_defecto=entradas_ej)
 
     def reiniciar_cintas_click(e):
@@ -404,11 +405,16 @@ def crear_vista_mt(
         entradas = [tf.value or "" for tf in campos_entrada_cinta]
         estado_mt["ejecucion"] = iniciar_ejecucion_mt(spec, entradas)
         _actualizar_vista_cintas()
+        if e is not None:
+            notificar_fn(page, "Cintas reiniciadas a posición inicial (paso 0).", False)
 
     def paso_siguiente_click(e):
         spec = estado_mt["spec"]
         ej = estado_mt["ejecucion"]
         if not spec or not ej:
+            return
+        if ej.detenida:
+            notificar_fn(page, "La máquina ya se detuvo. Pulsa 'Reiniciar cintas' para volver a empezar.", True)
             return
         paso_mt_multicinta(spec, ej)
         _actualizar_vista_cintas()
@@ -431,26 +437,47 @@ def crear_vista_mt(
             res_mtu = transcribir_a_mtu(spec_1c, cadena_w=w_principal or "")
 
             txt_cod = ft.TextField(
-                label=f"Cadena MTU equivalente ({spec.num_cintas}→1 cinta, {len(res_mtu.cadena_mtu)} chars)",
+                label=f"Cadena MTU equivalente ({spec.num_cintas}→1 cinta, {len(res_mtu.cadena_mtu)} caracteres)",
                 value=res_mtu.cadena_mtu,
                 read_only=True,
-                multiline=False,
-                expand=True,
+                multiline=True,
+                min_lines=1,
+                max_lines=4,
                 text_style=ft.TextStyle(font_family="monospace", size=13, weight=ft.FontWeight.BOLD),
             )
+
+            muestra_trans = "\n".join(
+                f"  δ({t.origen}, {t.lee}) → ({t.destino}, {t.escribe}, {getattr(t, 'direccion', getattr(t, 'movimiento', 'R'))})"
+                for t in spec_1c.transiciones[:12]
+            )
+            if len(spec_1c.transiciones) > 12:
+                muestra_trans += f"\n  ... ({len(spec_1c.transiciones) - 12} transiciones más)"
+
+            txt_detalle_1c = ft.TextField(
+                label=f"MT Equivalente de 1 Cinta ({len(spec_1c.estados)} estados, {len(spec_1c.transiciones)} transiciones)",
+                value=muestra_trans,
+                read_only=True,
+                multiline=True,
+                min_lines=4,
+                max_lines=8,
+                text_style=ft.TextStyle(font_family="monospace", size=12),
+            )
+
+            nota_txt = spec_1c.notas[0] if spec_1c.notas else ""
             seccion_reduccion_mtu.content = ft.Column(
-                spacing=6,
+                spacing=8,
                 controls=[
-                    ft.Text(
-                        f"Reducción completada: {spec.num_cintas} cinta(s) → MT equivalente de 1 cinta "
-                        f"({len(spec_1c.estados)} estados, {len(spec_1c.transiciones)} transiciones).",
-                        size=12,
-                        color=ft.Colors.CYAN_200,
-                    ),
                     ft.Row(
+                        wrap=True,
                         spacing=8,
                         controls=[
-                            txt_cod,
+                            ft.Icon(ft.Icons.CHECK_CIRCLE, color=ft.Colors.CYAN_300, size=20),
+                            ft.Text(
+                                f"Reducción completada: {spec.num_cintas} cinta(s) → MT equivalente de 1 cinta",
+                                size=14,
+                                weight=ft.FontWeight.BOLD,
+                                color=ft.Colors.CYAN_200,
+                            ),
                             ft.Button(
                                 "Copiar cadena MTU",
                                 icon=ft.Icons.CONTENT_COPY,
@@ -461,19 +488,28 @@ def crear_vista_mt(
                             ),
                         ],
                     ),
+                    ft.Text(nota_txt, size=12, color=ft.Colors.GREY_300),
+                    txt_cod,
+                    txt_detalle_1c,
                 ],
             )
             seccion_reduccion_mtu.visible = True
-            page.update()
+            mostrar_mensaje(
+                f"Reducción exitosa: MT de {spec.num_cintas} cinta(s) convertida a 1 cinta ({len(spec_1c.estados)} estados) y codificada a MTU.",
+                es_error=False,
+            )
         except Exception as exc:
             mostrar_mensaje(f"Error al reducir/codificar a MTU: {exc}", es_error=True)
 
-    # Inicializar por defecto con el ejemplo de doble cinta listo para usar
+    # Inicializar por defecto con el ejemplo de doble cinta
     spec_inicial, entradas_iniciales = ejemplo_mt_doble_cinta()
-    estado_mt["spec"] = spec_inicial
-    _preparar_campos_cintas(spec_inicial, entradas_iniciales)
-    estado_mt["ejecucion"] = iniciar_ejecucion_mt(spec_inicial, entradas_iniciales)
-    _actualizar_vista_cintas()
+    _sincronizar_editor_desde_spec(spec_inicial)
+    cargar_especificacion_en_simulador(
+        spec_inicial,
+        entradas_defecto=entradas_iniciales,
+        silencioso=True,
+        actualizar_pagina=False,
+    )
 
     return ft.Column(
         scroll=ft.ScrollMode.ADAPTIVE,
@@ -492,57 +528,69 @@ def crear_vista_mt(
                 ],
             ),
             banner,
-            # PANEL SUPERIOR: DEFINICIÓN + ACCIONES + DIAGRAMA RESERVADO DERECHO
+            # SECCIÓN 1: EDITOR DE REGLAS + EJEMPLOS (1, 2 Y 3 CINTAS) + DIAGRAMA
             ft.Container(
                 border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
                 border_radius=10,
                 padding=14,
-                content=ft.Column(
-                    spacing=10,
+                content=ft.Row(
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                    spacing=16,
                     controls=[
-                        ft.Row(
-                            vertical_alignment=ft.CrossAxisAlignment.START,
-                            spacing=16,
+                        ft.Column(
+                            expand=True,
+                            spacing=10,
                             controls=[
-                                ft.Column(
-                                    expand=True,
-                                    spacing=10,
+                                ft.Row(
+                                    wrap=True,
+                                    spacing=8,
                                     controls=[
-                                        txt_definicion_mt,
-                                        ft.Row(
-                                            spacing=8,
-                                            controls=[
-                                                ft.Button(
-                                                    "Cargar en Simulador",
-                                                    icon=ft.Icons.CHECK,
-                                                    on_click=compilar_editor_click,
-                                                ),
-                                                ft.OutlinedButton(
-                                                    "Ejemplo Doble Cinta",
-                                                    icon=ft.Icons.VIEW_STREAM,
-                                                    on_click=cargar_ejemplo_2cintas_click,
-                                                ),
-                                                ft.OutlinedButton(
-                                                    "Importar JFLAP (.jff)",
-                                                    icon=ft.Icons.UPLOAD_FILE,
-                                                    on_click=importar_jff_click,
-                                                ),
-                                                ft.OutlinedButton(
-                                                    "Exportar JFLAP (.jff)",
-                                                    icon=ft.Icons.SAVE_ALT,
-                                                    on_click=exportar_jff_click,
-                                                ),
-                                            ],
+                                        ft.Button(
+                                            "Cargar en Simulador",
+                                            icon=ft.Icons.CHECK,
+                                            on_click=compilar_editor_click,
+                                        ),
+                                        ft.OutlinedButton(
+                                            "Ejemplo 1 Cinta",
+                                            icon=ft.Icons.LOOKS_ONE,
+                                            on_click=cargar_ejemplo_1_click,
+                                        ),
+                                        ft.OutlinedButton(
+                                            "Ejemplo 2 Cintas",
+                                            icon=ft.Icons.LOOKS_TWO,
+                                            on_click=cargar_ejemplo_2_click,
+                                        ),
+                                        ft.OutlinedButton(
+                                            "Ejemplo 3 Cintas",
+                                            icon=ft.Icons.LOOKS_3,
+                                            on_click=cargar_ejemplo_3_click,
                                         ),
                                     ],
                                 ),
-                                contenedor_diagrama,
+                                ft.Row(
+                                    wrap=True,
+                                    spacing=8,
+                                    controls=[
+                                        ft.OutlinedButton(
+                                            "Importar JFLAP (.jff)",
+                                            icon=ft.Icons.UPLOAD_FILE,
+                                            on_click=importar_jff_click,
+                                        ),
+                                        ft.OutlinedButton(
+                                            "Exportar JFLAP (.jff)",
+                                            icon=ft.Icons.SAVE_ALT,
+                                            on_click=exportar_jff_click,
+                                        ),
+                                    ],
+                                ),
+                                txt_definicion_mt,
                             ],
                         ),
+                        contenedor_diagrama,
                     ],
                 ),
             ),
-            # PANEL INFERIOR: EJECUCIÓN MULTICINTA Y REDUCCIÓN A MTU
+            # SECCIÓN 2: CINTAS VISUALES, EJECUCIÓN PASO A PASO Y REDUCCIÓN MTU
             ft.Container(
                 border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
                 border_radius=10,
@@ -551,8 +599,10 @@ def crear_vista_mt(
                     spacing=10,
                     controls=[
                         ft.Text("Cintas y Ejecución Paso a Paso", size=16, weight=ft.FontWeight.BOLD),
+                        lbl_modo_activo,
                         columna_entradas_cintas,
                         ft.Row(
+                            wrap=True,
                             spacing=8,
                             controls=[
                                 ft.Button(
